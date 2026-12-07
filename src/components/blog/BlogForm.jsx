@@ -233,6 +233,10 @@ export const BlogForm = ({ blog, onSaved, onCancel }) => {
     e.target.value = ''
   }
 
+  const openGalleryPicker = () => {
+    contentInputRef.current?.click()
+  }
+
   const handleRemoveContentImage = (index) => {
     const item = contentFiles[index]
     contentCancelRefs.current.get(item?.id)?.abort?.()
@@ -626,11 +630,13 @@ export const BlogForm = ({ blog, onSaved, onCancel }) => {
       if (removeMediaUrls.length > 0) formData.append('removeMediaUrls', JSON.stringify(removeMediaUrls))
       if (imageFile && !uploads.imageAsset) formData.append('image', imageFile)
       if (videoFile && !uploads.videoAsset) formData.append('video', videoFile)
-      contentFiles.forEach((item) => {
-        if (!item.asset && item.file) {
-          formData.append('contentImages', item.file)
-        }
-      })
+      if (uploads.mediaAssets.length === 0) {
+        contentFiles.forEach((item) => {
+          if (!item.asset && item.file) {
+            formData.append('contentImages', item.file)
+          }
+        })
+      }
 
       let res
       if (isEdit) {
@@ -1044,9 +1050,15 @@ export const BlogForm = ({ blog, onSaved, onCancel }) => {
           </div>
         )}
 
-        <div className="upload-zone flex cursor-pointer flex-col items-center justify-center py-6">
+        <div className="upload-zone flex flex-col items-center justify-center py-6">
           <UploadCloud size={20} className="text-[var(--primary)]/30" />
-          <span className="mt-2 text-sm font-medium text-[var(--primary)]/60">Click to upload gallery media</span>
+          <button
+            type="button"
+            onClick={openGalleryPicker}
+            className="mt-2 text-sm font-medium text-[var(--primary)]/60 hover:text-[var(--accent)]"
+          >
+            Add Gallery Images
+          </button>
           <p className="mt-1 text-xs text-[var(--primary)]/40 text-center max-w-xs">Images and videos supported</p>
           <input
             type="file"
