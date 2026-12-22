@@ -1,7 +1,19 @@
 import { prisma } from '../config/database.js'
 import { uploadFile, deleteFile } from '../uploads/uploadService.js'
-import { uploadVideo, isVideoCloudinaryConfigured } from '../services/cloudinaryVideoService.js'
+import {
+  uploadVideo,
+  isVideoCloudinaryConfigured,
+  buildVideoThumbnailUrl,
+} from '../services/cloudinaryVideoService.js'
 import { failure } from '../utils/response.js'
+
+function getVerifiedVideoThumbnailUrl(asset) {
+  const expectedThumbnailUrl = buildVideoThumbnailUrl(asset)
+  if (!expectedThumbnailUrl || asset.thumbnailUrl !== expectedThumbnailUrl) {
+    throw failure(422, 'Invalid video thumbnail. Upload and verify the video again.')
+  }
+  return expectedThumbnailUrl
+}
 
 async function deleteFileByPublicId(publicId, resourceType = 'auto') {
   await deleteFile(publicId, resourceType)
@@ -98,7 +110,7 @@ function buildBlogOrderBy(sort) {
 function extractPublicId(url) {
   if (!url || typeof url !== 'string') return null
   try {
-    // Cloudinary URLs: https://res.cloudinary.com/<cloud>/image/upload/v123/<folder>/<name>.<ext>
+    // Cloudinary URLs include a cloud name, resource type, upload segment, and optional version.
     const match = url.match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/)
     if (match && match[1]) return match[1]
     // Supabase or local: just use the path segment
@@ -320,7 +332,11 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
   const createData = { ...data }
   const videoAsset = createData.videoAsset
   const imageAsset = createData.imageAsset
-  const contentAssets = Array.isArray(createData.mediaAssets) ? createData.mediaAssets : []
+  const contentAssets = Array.isArray(createData.mediaAssets)
+    ? createData.mediaAssets.map((asset) => asset?.resourceType === 'video'
+      ? { ...asset, thumbnailUrl: getVerifiedVideoThumbnailUrl(asset) }
+      : asset)
+    : []
   delete createData.videoAsset
   delete createData.imageAsset
   delete createData.mediaAssets
@@ -329,7 +345,7 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
     createData.video = videoAsset.secureUrl
     createData.videoStorageProvider = 'cloudinary'
     createData.videoPlaybackUrl = videoAsset.playbackUrl || videoAsset.secureUrl
-    createData.videoThumbnailUrl = videoAsset.thumbnailUrl || null
+    createData.videoThumbnailUrl = getVerifiedVideoThumbnailUrl(videoAsset)
     createData.videoUploadStatus = videoAsset.uploadStatus || 'ready'
     createData.videoCloudinaryId = videoAsset.publicId
     createData.videoAssetId = videoAsset.assetId || null
@@ -372,7 +388,7 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
       createData.video = uploaded.url
       createData.videoStorageProvider = 'cloudinary'
       createData.videoPlaybackUrl = uploaded.url
-      createData.videoThumbnailUrl = null
+      createData.videoThumbnailUrl = uploaded.thumbnailUrl
       createData.videoUploadStatus = 'ready'
       createData.videoCloudinaryId = uploaded.publicId
       createData.videoAssetId = uploaded.assetId || null
@@ -426,6 +442,7 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
         type: uploaded.type || 'upload',
         version: uploaded.version ?? null,
         format: uploaded.format || null,
+        thumbnailUrl: isVideo ? uploaded.thumbnailUrl : null,
         mimeType: uploaded.mimeType || null,
         originalName: uploaded.originalName || null,
         duration: uploaded.duration ?? null,
@@ -470,7 +487,11 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
   const updateData = { ...data }
   const videoAsset = updateData.videoAsset
   const imageAsset = updateData.imageAsset
-  const contentAssets = Array.isArray(updateData.mediaAssets) ? updateData.mediaAssets : []
+  const contentAssets = Array.isArray(updateData.mediaAssets)
+    ? updateData.mediaAssets.map((asset) => asset?.resourceType === 'video'
+      ? { ...asset, thumbnailUrl: getVerifiedVideoThumbnailUrl(asset) }
+      : asset)
+    : []
   delete updateData.videoAsset
   delete updateData.imageAsset
   delete updateData.mediaAssets
@@ -480,7 +501,7 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
     updateData.video = videoAsset.secureUrl
     updateData.videoStorageProvider = 'cloudinary'
     updateData.videoPlaybackUrl = videoAsset.playbackUrl || videoAsset.secureUrl
-    updateData.videoThumbnailUrl = videoAsset.thumbnailUrl || null
+    updateData.videoThumbnailUrl = getVerifiedVideoThumbnailUrl(videoAsset)
     updateData.videoUploadStatus = videoAsset.uploadStatus || 'ready'
     updateData.videoCloudinaryId = videoAsset.publicId
     updateData.videoAssetId = videoAsset.assetId || null
@@ -554,7 +575,7 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
       updateData.video = uploaded.url
       updateData.videoStorageProvider = 'cloudinary'
       updateData.videoPlaybackUrl = uploaded.url
-      updateData.videoThumbnailUrl = null
+      updateData.videoThumbnailUrl = uploaded.thumbnailUrl
       updateData.videoUploadStatus = 'ready'
       updateData.videoCloudinaryId = uploaded.publicId
       updateData.videoAssetId = uploaded.assetId || null
@@ -650,6 +671,7 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
       type: uploaded.type || 'upload',
       version: uploaded.version ?? null,
       format: uploaded.format || null,
+      thumbnailUrl: isVideo ? uploaded.thumbnailUrl : null,
       mimeType: uploaded.mimeType || null,
       originalName: uploaded.originalName || null,
       duration: uploaded.duration ?? null,

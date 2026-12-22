@@ -21,6 +21,7 @@ const CHUNK_SIZE_BYTES = 20 * 1024 * 1024
 const UPLOAD_TIMEOUT_MS = 600000
 const MAX_RETRIES = 2
 const RETRY_BASE_DELAY_MS = 3000
+const VIDEO_POSTER_TRANSFORMATION = 'so_0,w_1280,c_limit,q_auto,f_jpg'
 
 const videoConfig = isVideoConfigured
   ? {
@@ -30,6 +31,46 @@ const videoConfig = isVideoConfigured
       secure: true,
     }
   : null
+
+export function buildVideoThumbnailUrl(asset) {
+  const secureUrl = asset?.secureUrl || asset?.secure_url
+  const publicId = asset?.publicId || asset?.public_id
+  const resourceType = asset?.resourceType || asset?.resource_type
+  const cloudName = CLOUDINARY_VIDEO_CLOUD_NAME
+  const version = Number(asset?.version)
+  const format = String(asset?.format || '').toLowerCase()
+
+  if (
+    !cloudName
+    || resourceType !== 'video'
+    || typeof secureUrl !== 'string'
+    || !publicId
+    || !Number.isSafeInteger(version)
+    || version <= 0
+    || !format
+  ) {
+    return null
+  }
+
+  let sourceUrl
+  try {
+    sourceUrl = new URL(secureUrl)
+  } catch {
+    return null
+  }
+  const uploadPath = `/${cloudName}/video/upload/`
+  const sourceAssetPath = `v${version}/${publicId}.${format}`
+  if (
+  sourceUrl.protocol !== 'https:'
+  || sourceUrl.hostname !== 'res.cloudinary.com'
+  || !sourceUrl.pathname.startsWith(uploadPath)
+  || sourceUrl.pathname.slice(uploadPath.length) !== sourceAssetPath
+  ) {
+    return null
+  }
+
+  return `https://res.cloudinary.com/${cloudName}/video/upload/${VIDEO_POSTER_TRANSFORMATION}/v${version}/${publicId}.jpg`
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -57,6 +98,17 @@ function assertVideoUploadMatchesConfiguredAccount(result) {
   ) {
     throw failure(502, 'Cloudinary returned a video asset from an unexpected account or resource type.')
   }
+
+  const thumbnailUrl = buildVideoThumbnailUrl(result)
+  if (!thumbnailUrl) {
+    throw failure(502, 'Cloudinary did not return complete video metadata for thumbnail generation.')
+  }
+  const thumbnail = (Array.isArray(result.eager) ? result.eager : []).find((asset) =>
+    asset?.secure_url === thumbnailUrl && String(asset?.format).toLowerCase() === 'jpg')
+  if (!thumbnail) {
+    throw failure(502, 'Cloudinary uploaded the video but failed to generate its JPEG thumbnail.')
+  }
+  return thumbnailUrl
 }
 
 async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploadId) {
@@ -78,6 +130,7 @@ async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploa
         public_id: publicId,
         overwrite: true,
         quality: 'auto:good',
+        eager: [VIDEO_POSTER_TRANSFORMATION],
       }
 
       const result = await new Promise((resolve, reject) => {
@@ -106,12 +159,13 @@ async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploa
         ).end(buffer)
       })
 
-      assertVideoUploadMatchesConfiguredAccount(result)
+      const thumbnailUrl = assertVideoUploadMatchesConfiguredAccount(result)
 
       const duration = Number(result.duration)
       return {
         url: result.secure_url,
         originalUrl: result.secure_url,
+        thumbnailUrl,
         assetId: result.asset_id || null,
         publicId: result.public_id,
         mimeType: mimetype,
@@ -169,16 +223,18 @@ async function uploadVideoChunked(buffer, mimetype, folder, originalName, upload
         overwrite: true,
         quality: 'auto:good',
         chunk_size: CHUNK_SIZE_BYTES,
+        eager: [VIDEO_POSTER_TRANSFORMATION],
       }
 
       const result = await cloudinary.uploader.upload_large(buffer, uploadOptions)
 
-      assertVideoUploadMatchesConfiguredAccount(result)
+      const thumbnailUrl = assertVideoUploadMatchesConfiguredAccount(result)
 
       const duration = Number(result.duration)
       return {
         url: result.secure_url,
         originalUrl: result.secure_url,
+        thumbnailUrl,
         assetId: result.asset_id || null,
         publicId: result.public_id,
         mimeType: mimetype,
@@ -264,6 +320,7 @@ export const generateVideoUploadSignature = ({ publicId, folder = 'blogs' }) => 
   const timestamp = Math.floor(Date.now() / 1000)
   const paramsToSign = {
     folder,
+    eager: VIDEO_POSTER_TRANSFORMATION,
     public_id: publicId,
     timestamp,
   }
@@ -276,6 +333,7 @@ export const generateVideoUploadSignature = ({ publicId, folder = 'blogs' }) => 
     publicId,
     folder,
     resourceType: 'video',
+    eager: VIDEO_POSTER_TRANSFORMATION,
   }
 }
 

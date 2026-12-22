@@ -2,6 +2,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js'
 import { blogService } from '../services/blogService.js'
 import { invalidateCachePattern } from '../utils/cache.js'
 import { failure } from '../utils/response.js'
+import { buildVideoThumbnailUrl } from '../services/cloudinaryVideoService.js'
 
 function validateSavedVideoAsset(asset) {
   if (!asset) return null
@@ -15,17 +16,21 @@ function validateSavedVideoAsset(asset) {
   const hasValidResourceType = asset.resourceType === 'video'
   const hasValidUrl = typeof asset.secureUrl === 'string' && asset.secureUrl.startsWith('https://')
   const hasValidPublicId = typeof asset.publicId === 'string' && asset.publicId.length > 0
-  
+  const expectedThumbnailUrl = buildVideoThumbnailUrl(asset)
+  const hasValidThumbnail = expectedThumbnailUrl && asset.thumbnailUrl === expectedThumbnailUrl
+
   if (
     !hasValidResourceType
     || !hasValidUrl
     || !hasValidPublicId
     || !hasVideoCloudinaryUrl
+    || !hasValidThumbnail
   ) {
-    throw failure(422, 'Invalid video asset. Upload and verify the video again.')
+    throw failure(422, 'Invalid video asset or thumbnail. Upload and verify the video again.')
   }
   return {
     ...asset,
+    thumbnailUrl: expectedThumbnailUrl,
     storageProvider: 'cloudinary',
     resourceType: 'video',
   }
@@ -55,8 +60,13 @@ function validateSavedMediaAssets(assets) {
   const seen = new Set()
   return assets.map((asset) => {
     const resourceType = asset?.resourceType
+    const expectedVideoThumbnailUrl = resourceType === 'video'
+      ? buildVideoThumbnailUrl(asset)
+      : null
     const isCloudinaryVideo = resourceType === 'video'
       && asset?.publicId
+      && expectedVideoThumbnailUrl
+      && asset.thumbnailUrl === expectedVideoThumbnailUrl
       && typeof asset?.secureUrl === 'string'
       && asset.secureUrl.startsWith(`https://res.cloudinary.com/${process.env.CLOUDINARY_VIDEO_CLOUD_NAME || ''}/video/upload/`)
     const isCloudinaryImage = resourceType === 'image'
