@@ -261,4 +261,33 @@ export const deleteManyVideos = async (publicIds) => {
   await Promise.allSettled(publicIds.map(deleteVideo))
 }
 
+export const generateVideoUploadSignature = ({ publicId, folder = 'blogs' }) => {
+  if (!isVideoConfigured) {
+    assertVideoCloudinaryConfigured()
+  }
+  if (!publicId || !/^[a-zA-Z0-9/_-]+$/.test(publicId)) {
+    throw failure(400, 'A valid Cloudinary public ID is required.')
+  }
+  if (!/^[a-zA-Z0-9/_-]+$/.test(folder)) {
+    throw failure(400, 'A valid upload folder is required.')
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000)
+  const paramsToSign = {
+    folder,
+    public_id: publicId,
+    timestamp,
+  }
+
+  return {
+    cloudName: CLOUDINARY_VIDEO_CLOUD_NAME,
+    apiKey: CLOUDINARY_VIDEO_API_KEY,
+    timestamp,
+    signature: cloudinary.utils.api_sign_request(paramsToSign, CLOUDINARY_VIDEO_API_SECRET),
+    publicId,
+    folder,
+    resourceType: 'video',
+  }
+}
+
 export default cloudinary

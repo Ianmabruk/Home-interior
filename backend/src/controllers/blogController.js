@@ -7,9 +7,13 @@ function validateSavedVideoAsset(asset) {
   if (!asset) return null
   const isHyperserve = asset.storageProvider === 'hyperserve'
   const isCloudinaryVideo = asset.storageProvider === 'cloudinary' && asset.resourceType === 'video'
+  const videoCloudName = process.env.CLOUDINARY_VIDEO_CLOUD_NAME
   const isLegacyCloudinary = typeof asset.secureUrl === 'string'
     && asset.secureUrl.startsWith('https://res.cloudinary.com/')
     && asset.secureUrl.includes('/video/upload/')
+  const isVideoCloudinaryUrl = typeof asset.secureUrl === 'string'
+    && asset.secureUrl.includes(`/video/upload/`)
+    && (!videoCloudName || asset.secureUrl.includes(`/res.cloudinary.com/${videoCloudName}/`))
   // Accept both new format (resourceType + publicId) and legacy format
   const hasValidResourceType = asset.resourceType === 'video' || !asset.resourceType
   const hasValidUrl = typeof asset.secureUrl === 'string' && asset.secureUrl.startsWith('https://')
@@ -20,7 +24,7 @@ function validateSavedVideoAsset(asset) {
     || !hasValidUrl
     || !hasValidPublicId
     || (isHyperserve && (!asset.providerAssetId || asset.uploadStatus !== 'ready'))
-    || (isCloudinaryVideo && !asset.publicId)
+    || (isCloudinaryVideo && (!asset.publicId || !isVideoCloudinaryUrl))
   ) {
     throw failure(422, 'Invalid video asset. Upload and verify the video again.')
   }

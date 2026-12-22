@@ -1,11 +1,10 @@
 import { prisma } from '../config/database.js'
-import { uploadFile } from '../uploads/uploadService.js'
+import { uploadFile, deleteFile } from '../uploads/uploadService.js'
 import { uploadVideo, isVideoCloudinaryConfigured } from '../services/cloudinaryVideoService.js'
 import { failure } from '../utils/response.js'
 
 async function deleteFileByPublicId(publicId, resourceType = 'auto') {
-  // Existing and replaced media is preserved; never delete provider assets.
-  return
+  await deleteFile(publicId, resourceType)
 }
 
 function mapBlog(item) {

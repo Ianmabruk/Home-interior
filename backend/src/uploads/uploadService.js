@@ -6,6 +6,7 @@ import { supabase, isSupabaseConfigured } from '../config/supabase.js'
 import {
   uploadImage,
   isImageCloudinaryConfigured,
+  deleteImage,
   isRetryableCloudinaryError,
   getCloudinaryErrorMessage,
 } from '../services/cloudinaryImageService.js'
@@ -297,15 +298,23 @@ export async function uploadFile(buffer, mimetype, folder, originalName, uploadI
 }
 
 export async function deleteFile(storagePath, resourceType = null) {
-  // Absolute media-preservation rule: provider assets are never deleted or
-  // cleaned up automatically, including legacy Cloudinary and Supabase assets.
-  return
+  if (!storagePath) return
+  if (resourceType === 'video') {
+    const { deleteVideo } = await import('../services/cloudinaryVideoService.js')
+    await deleteVideo(storagePath)
+    return
+  }
+  if (typeof storagePath === 'string' && storagePath.startsWith('/uploads/')) return
+  if (typeof storagePath === 'string' && storagePath.startsWith('http')) {
+    const match = storagePath.match(/\/(?:image|video)\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/)
+    if (match?.[1]) storagePath = match[1]
+  }
+  await deleteImage(storagePath)
 }
 
 export async function deleteFiles(storagePaths) {
-  // Absolute media-preservation rule: never delete existing or newly replaced
-  // provider assets when records or lists are changed.
-  return
+  if (!Array.isArray(storagePaths)) return
+  await Promise.allSettled(storagePaths.map((storagePath) => deleteFile(storagePath)))
 }
 
 async function uploadToSupabase(buffer, mimetype, folder) {

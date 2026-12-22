@@ -42,10 +42,14 @@ export function validateEnv() {
   if (!env.databaseUrl) missing.push('DATABASE_URL')
   if (env.brevoApiKey && !env.brevoSenderEmail) missing.push('BREVO_SENDER_EMAIL')
   const hasCloudinary = process.env.SKIP_CLOUDINARY !== 'true' && process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET
+  const hasVideoCloudinary = process.env.CLOUDINARY_VIDEO_CLOUD_NAME && process.env.CLOUDINARY_VIDEO_API_KEY && process.env.CLOUDINARY_VIDEO_API_SECRET
   const hasSupabase = process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
   const isDevWithNoStorage = process.env.NODE_ENV === 'development' && process.env.SKIP_CLOUDINARY === 'true'
   if (!hasCloudinary && !hasSupabase && !isDevWithNoStorage) {
     missing.push('Either CLOUDINARY_* or SUPABASE_* environment variables for file storage (set SKIP_CLOUDINARY=true for local dev storage)')
+  }
+  if (process.env.NODE_ENV === 'production' && !hasVideoCloudinary) {
+    missing.push('CLOUDINARY_VIDEO_CLOUD_NAME, CLOUDINARY_VIDEO_API_KEY, and CLOUDINARY_VIDEO_API_SECRET')
   }
   if (process.env.NODE_ENV === 'production' && !process.env.HYPERSERVE_API_KEY) {
     missing.push('HYPERSERVE_API_KEY')

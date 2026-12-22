@@ -352,7 +352,6 @@ async function updatePortfolio(id, data, file, beforeFiles = [], afterFiles = []
     )
 
   if (file) {
-    if (existing.cloudinaryId) uploadPromises.push(deleteFile(existing.cloudinaryId))
     uploadPromises.push(
       uploadFile(file.buffer, file.mimetype, 'portfolio').then((uploaded) => {
         updateData.imageUrl = uploaded.url
@@ -362,7 +361,6 @@ async function updatePortfolio(id, data, file, beforeFiles = [], afterFiles = []
   }
 
   if (circularFile) {
-    if (existing.homepageCircularImageId) uploadPromises.push(deleteFile(existing.homepageCircularImageId))
     uploadPromises.push(
       uploadFile(circularFile.buffer, circularFile.mimetype, 'portfolio').then((uploaded) => {
         updateData.homepageCircularImage = uploaded.url
@@ -420,6 +418,8 @@ async function updatePortfolio(id, data, file, beforeFiles = [], afterFiles = []
   const item = await prisma.portfolioProject.update({ where: { id }, data: updateData })
 
   await syncPortfolioImages(id, beforeImages, afterImages)
+  if (file && existing.cloudinaryId) await deleteFile(existing.cloudinaryId)
+  if (circularFile && existing.homepageCircularImageId) await deleteFile(existing.homepageCircularImageId)
 
   const updatedItem = await prisma.portfolioProject.findUnique({
     where: { id },

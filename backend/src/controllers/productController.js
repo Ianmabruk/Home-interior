@@ -2,9 +2,8 @@ import { asyncHandler } from '../middleware/asyncHandler.js'
 import { productService } from '../services/productService.js'
 import { failure } from '../utils/response.js'
 
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
-const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/ogg']
-const ALLOWED_TYPES = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']
+const ALLOWED_TYPES = ALLOWED_IMAGE_TYPES
 
 function assertValidProductFile(file) {
   if (!file || !file.mimetype || !ALLOWED_TYPES.includes(file.mimetype)) {

@@ -97,6 +97,7 @@ async function createProduct(data, files, variantFiles = []) {
   if (Array.isArray(files)) {
     const uploadPromises = files.map((f) => uploadFile(f.buffer, f.mimetype, 'products'))
     const results = await Promise.allSettled(uploadPromises)
+    const uploadErrors = []
     results.forEach((result) => {
       if (result.status === 'fulfilled') {
         images.push(result.value.url)
@@ -104,8 +105,13 @@ async function createProduct(data, files, variantFiles = []) {
           storagePaths.push(result.value.path)
           uploadedPaths.push(result.value.path)
         }
+      } else {
+        uploadErrors.push(result.reason)
       }
     })
+    if (files.length > 0 && images.length === 0) {
+      throw failure(502, `Product image upload failed: ${uploadErrors.map((error) => error?.message || 'Unknown error').join('; ')}`)
+    }
   }
 
   if (images.length > 0) {
@@ -185,6 +191,7 @@ async function updateProduct(id, data, files, variantFiles = []) {
     const results = await Promise.allSettled(uploadPromises)
     const newImages = []
     const newStoragePaths = []
+    const uploadErrors = []
     results.forEach((result) => {
       if (result.status === 'fulfilled') {
         newImages.push(result.value.url)
@@ -192,10 +199,15 @@ async function updateProduct(id, data, files, variantFiles = []) {
           newStoragePaths.push(result.value.path)
           newUploadedPaths.push(result.value.path)
         }
+      } else {
+        uploadErrors.push(result.reason)
       }
     })
-    const images = [...newImages, ...(existing.images || [])]
-    const storagePaths = [...newStoragePaths, ...(existing.storagePaths || []).filter(Boolean)]
+    if (newImages.length === 0) {
+      throw failure(502, `Product image replacement failed: ${uploadErrors.map((error) => error?.message || 'Unknown error').join('; ')}`)
+    }
+    const images = newImages
+    const storagePaths = newStoragePaths
     updateData.images = images
     updateData.storagePaths = storagePaths
     updateData.mainImage = newImages[0] || existing.mainImage
