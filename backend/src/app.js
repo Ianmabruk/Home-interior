@@ -8,14 +8,15 @@ import crypto from 'crypto'
 import dotenv from 'dotenv'
 import path from 'path'
 import { fileURLToPath } from 'url'
+
+dotenv.config()
+
 import { env } from './config/env.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
 import routes from './routes/index.js'
 import { createRateLimiter } from './middleware/redisRateLimiter.js'
 import { getRedisClient, isRedisAvailable } from './config/redis.js'
 import { buildVersionMiddleware } from './middleware/buildVersion.js'
-
-dotenv.config()
 
 export const app = express()
 

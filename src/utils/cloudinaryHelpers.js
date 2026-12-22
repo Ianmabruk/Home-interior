@@ -1,5 +1,7 @@
 const CLOUDINARY_IMAGE_SEGMENT = '/image/upload/'
 const CLOUDINARY_VIDEO_SEGMENT = '/video/upload/'
+const VIDEO_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_VIDEO_CLOUD_NAME
+const EXPECTED_VIDEO_PREFIX = VIDEO_CLOUD_NAME ? `https://res.cloudinary.com/${VIDEO_CLOUD_NAME}/video/upload/` : ''
 
 // A Cloudinary URL that already ends in .mp4 is served straight from the CDN.
 // Appending vc_h264 there would ask Cloudinary to build a derived asset on the
@@ -69,7 +71,7 @@ export const getOptimizedVideoUrl = (url, options = {}) => {
   // Already an MP4 (every upload since the eager-derivative fix, plus any
   // legacy asset that was stored as MP4): serve it untouched.
   if (isDirectMp4(url)) return url
-  // Legacy non-MP4 assets (.mov/.webm/.avi/.mkv …) still need a real transcode.
+  // Legacy non-MP4 assets (.mov/.webm/.avi/.mkv ...) still need a real transcode.
   // Re-encoding on demand is unavoidable for these, so keep the request minimal
   // and let the browser retry the now-cached derivative.
   const { width } = options
@@ -110,6 +112,11 @@ export const getVideoSourceType = (url) => {
 export const getVideoPosterUrl = (url, options = {}) => {
   if (typeof url !== 'string' || !url) return undefined
   if (!isCloudinaryVideo(url)) return undefined
+  // Only generate poster URLs for videos from the configured VIDEO Cloudinary account.
+  // This prevents generating broken URLs for videos from demo/test/incorrect accounts.
+  if (EXPECTED_VIDEO_PREFIX && !url.startsWith(EXPECTED_VIDEO_PREFIX)) {
+    return undefined
+  }
   const { width = 1280 } = options
   const transformed = url.replace(
     CLOUDINARY_VIDEO_SEGMENT,
