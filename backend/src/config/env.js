@@ -1,6 +1,9 @@
 import dotenv from 'dotenv'
 
-dotenv.config({ override: false })
+if (process.env.NODE_ENV !== 'production') {
+  dotenv.config({ path: '.env.local', override: true })
+}
+dotenv.config({ path: '.env', override: false })
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',

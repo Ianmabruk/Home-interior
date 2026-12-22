@@ -31,24 +31,6 @@ const videoConfig = isVideoConfigured
     }
   : null
 
-let videoConfigLock = Promise.resolve()
-
-async function withVideoConfigAsync(fn) {
-  if (!isVideoConfigured) {
-    assertVideoCloudinaryConfigured()
-  }
-  videoConfigLock = videoConfigLock.then(async () => {
-    const previousConfig = { ...cloudinary.config() }
-    cloudinary.config(videoConfig)
-    try {
-      return await fn()
-    } finally {
-      cloudinary.config(previousConfig)
-    }
-  })
-  return videoConfigLock
-}
-
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -57,11 +39,24 @@ function isRetryableCloudinaryError(err) {
   if (!err) return false
   const httpCode = err?.http_code
   if (httpCode && httpCode >= 500) return true
-  if (err?.message?.includes('timed out')) return true
-  if (err?.message?.includes('ECONNRESET')) return true
-  if (err?.message?.includes('ETIMEDOUT')) return true
+  if (/timed out|ECONNRESET|ETIMEDOUT|AggregateError/i.test(err?.message || '')) return true
+  if (err?.code === 'ETIMEDOUT') return true
+  if (Array.isArray(err?.errors) && err.errors.some((item) => item?.code === 'ETIMEDOUT')) return true
+  if (Array.isArray(err?.cause?.errors) && err.cause.errors.some((item) => item?.code === 'ETIMEDOUT')) return true
   if (err?.name === 'TypeError') return true
   return false
+}
+
+function assertVideoUploadMatchesConfiguredAccount(result) {
+  const expectedPrefix = `https://res.cloudinary.com/${CLOUDINARY_VIDEO_CLOUD_NAME}/video/upload/`
+  if (
+    result?.resource_type !== 'video'
+    || !result?.public_id
+    || typeof result.secure_url !== 'string'
+    || !result.secure_url.startsWith(expectedPrefix)
+  ) {
+    throw failure(502, 'Cloudinary returned a video asset from an unexpected account or resource type.')
+  }
 }
 
 async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploadId) {
@@ -77,6 +72,7 @@ async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploa
 
     try {
       const uploadOptions = {
+        ...videoConfig,
         resource_type: 'video',
         folder,
         public_id: publicId,
@@ -84,7 +80,7 @@ async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploa
         quality: 'auto:good',
       }
 
-      const result = await withVideoConfigAsync(() => new Promise((resolve, reject) => {
+      const result = await new Promise((resolve, reject) => {
         let settled = false
         const timer = setTimeout(() => {
           if (settled) return
@@ -108,11 +104,9 @@ async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploa
             }
           },
         ).end(buffer)
-      }))
+      })
 
-      if (!result?.secure_url) {
-        throw new Error('Cloudinary video upload did not return a secure media URL')
-      }
+      assertVideoUploadMatchesConfiguredAccount(result)
 
       const duration = Number(result.duration)
       return {
@@ -122,7 +116,7 @@ async function uploadVideoStandard(buffer, mimetype, folder, originalName, uploa
         publicId: result.public_id,
         mimeType: mimetype,
         originalName: originalName || null,
-        resourceType: result.resource_type || 'video',
+        resourceType: result.resource_type,
         type: result.type || 'upload',
         version: result.version != null && Number.isFinite(Number(result.version))
           ? Number(result.version)
@@ -168,6 +162,7 @@ async function uploadVideoChunked(buffer, mimetype, folder, originalName, upload
 
     try {
       const uploadOptions = {
+        ...videoConfig,
         resource_type: 'video',
         folder,
         public_id: publicId,
@@ -176,13 +171,9 @@ async function uploadVideoChunked(buffer, mimetype, folder, originalName, upload
         chunk_size: CHUNK_SIZE_BYTES,
       }
 
-      const result = await withVideoConfigAsync(() =>
-        cloudinary.uploader.upload_large(buffer, uploadOptions)
-      )
+      const result = await cloudinary.uploader.upload_large(buffer, uploadOptions)
 
-      if (!result?.secure_url) {
-        throw new Error('Cloudinary video chunked upload did not return a secure media URL')
-      }
+      assertVideoUploadMatchesConfiguredAccount(result)
 
       const duration = Number(result.duration)
       return {
@@ -192,7 +183,7 @@ async function uploadVideoChunked(buffer, mimetype, folder, originalName, upload
         publicId: result.public_id,
         mimeType: mimetype,
         originalName: originalName || null,
-        resourceType: result.resource_type || 'video',
+        resourceType: result.resource_type,
         type: result.type || 'upload',
         version: result.version != null && Number.isFinite(Number(result.version))
           ? Number(result.version)
@@ -247,13 +238,11 @@ export const uploadVideo = async (buffer, mimetype, folder, originalName, upload
 
 export const deleteVideo = async (publicId) => {
   if (!publicId || !isVideoConfigured) return
-  return withVideoConfigAsync(async () => {
-    try {
-      await cloudinary.uploader.destroy(publicId, { resource_type: 'video' })
-    } catch (error) {
-      console.error('Cloudinary video delete error:', error)
-    }
-  })
+  try {
+    await cloudinary.uploader.destroy(publicId, { ...videoConfig, resource_type: 'video' })
+  } catch (error) {
+    console.error('Cloudinary video delete error:', error)
+  }
 }
 
 export const deleteManyVideos = async (publicIds) => {

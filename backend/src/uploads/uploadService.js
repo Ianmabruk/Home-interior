@@ -7,6 +7,7 @@ import {
   uploadImage,
   isImageCloudinaryConfigured,
   deleteImage,
+  getCloudinaryErrorCodes,
   isRetryableCloudinaryError,
   getCloudinaryErrorMessage,
 } from '../services/cloudinaryImageService.js'

@@ -29,24 +29,6 @@ const imageConfig = isImageConfigured
     }
   : null
 
-let imageConfigLock = Promise.resolve()
-
-async function withImageConfigAsync(fn) {
-  if (!isImageConfigured) {
-    assertImageCloudinaryConfigured()
-  }
-  imageConfigLock = imageConfigLock.then(async () => {
-    const previousConfig = { ...cloudinary.config() }
-    cloudinary.config(imageConfig)
-    try {
-      return await fn()
-    } finally {
-      cloudinary.config(previousConfig)
-    }
-  })
-  return imageConfigLock
-}
-
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -88,6 +70,18 @@ export function getCloudinaryErrorMessage(err) {
   return `${err?.name || 'Unknown Cloudinary error'}`
 }
 
+function assertImageUploadMatchesConfiguredAccount(result) {
+  const expectedPrefix = `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/`
+  if (
+    result?.resource_type !== 'image'
+    || !result?.public_id
+    || typeof result.secure_url !== 'string'
+    || !result.secure_url.startsWith(expectedPrefix)
+  ) {
+    throw failure(502, 'Cloudinary returned an image asset from an unexpected account or resource type.')
+  }
+}
+
 export const uploadImage = async (buffer, mimetype, folder, originalName, uploadId = null) => {
   if (!isImageConfigured) {
     assertImageCloudinaryConfigured()
@@ -109,6 +103,7 @@ export const uploadImage = async (buffer, mimetype, folder, originalName, upload
 
     try {
       const uploadOptions = {
+        ...imageConfig,
         resource_type: 'image',
         folder,
         public_id: publicId,
@@ -116,7 +111,7 @@ export const uploadImage = async (buffer, mimetype, folder, originalName, upload
         quality: 'auto:good',
       }
 
-      const result = await withImageConfigAsync(() => new Promise((resolve, reject) => {
+      const result = await new Promise((resolve, reject) => {
         let settled = false
         const timer = setTimeout(() => {
           if (settled) return
@@ -140,11 +135,9 @@ export const uploadImage = async (buffer, mimetype, folder, originalName, upload
             }
           },
         ).end(buffer)
-      }))
+      })
 
-      if (!result?.secure_url) {
-        throw new Error('Cloudinary image upload did not return a secure media URL')
-      }
+      assertImageUploadMatchesConfiguredAccount(result)
 
       const duration = Number(result.duration)
       return {
@@ -189,13 +182,11 @@ export const uploadImage = async (buffer, mimetype, folder, originalName, upload
 
 export const deleteImage = async (publicId) => {
   if (!publicId || !isImageConfigured) return
-  return withImageConfigAsync(async () => {
-    try {
-      await cloudinary.uploader.destroy(publicId, { resource_type: 'image' })
-    } catch (error) {
-      console.error('Cloudinary image delete error:', error)
-    }
-  })
+  try {
+    await cloudinary.uploader.destroy(publicId, { ...imageConfig, resource_type: 'image' })
+  } catch (error) {
+    console.error('Cloudinary image delete error:', error)
+  }
 }
 
 export const deleteManyImages = async (publicIds) => {

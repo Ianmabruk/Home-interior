@@ -13,6 +13,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_OPTIONS
+        value: --dns-result-order=ipv4first
       - key: BASE_URL
         value: https://home-interior-backend.onrender.com
       - key: CLIENT_URL
@@ -22,6 +24,12 @@ services:
       - key: SERVER_ID
         value: render-prod
       - key: HYPERSERVE_API_KEY
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
         sync: false
       - key: CLOUDINARY_VIDEO_CLOUD_NAME
         sync: false
