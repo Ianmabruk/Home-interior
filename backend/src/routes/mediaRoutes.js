@@ -7,10 +7,7 @@ import { validateCsrfToken } from '../middleware/csrf.js'
 import { generateCsrfToken } from '../middleware/csrf.js'
 import { ApiError } from '../utils/ApiError.js'
 import { uploadVideo, isVideoCloudinaryConfigured } from '../services/cloudinaryVideoService.js'
-import { uploadImage, isImageCloudinaryConfigured } from '../services/cloudinaryImageService.js'
-import {
-  getHyperserveVideo,
-} from '../services/hyperserveService.js'
+import { uploadImage } from '../services/cloudinaryImageService.js'
 
 const router = Router()
 
@@ -21,17 +18,6 @@ const VIDEO_TYPES = [
   'video/mp2t', 'application/octet-stream',
 ]
 const MAX_BATCH_FILES = 50
-
-// Legacy Hyperserve endpoints - ONLY for checking status of existing videos
-// New video uploads MUST use /video/upload (Cloudinary Video account)
-router.get('/hyperserve/:id/status', authenticate, asyncHandler(async (req, res) => {
-  const result = await getHyperserveVideo(req.params.id, req.query.private !== 'true')
-  res.json({ success: true, data: result })
-}))
-
-router.delete('/hyperserve/:id', authenticate, validateCsrfToken, asyncHandler(async (req, res) => {
-  res.status(410).json({ success: false, message: 'Media deletion is disabled to preserve existing assets' })
-}))
 
 router.post('/video/upload', authenticate, validateCsrfToken, uploadSingle('media', VIDEO_TYPES), asyncHandler(async (req, res) => {
   if (!req.file) {
@@ -189,13 +175,9 @@ router.post('/upload-batch', authenticate, validateCsrfToken, uploadArray('files
 }))
 
 router.post('/delete', authenticate, validateCsrfToken, asyncHandler(async (req, res) => {
-  const { publicId, resourceType } = req.body
+  const { publicId } = req.body
   if (!publicId) {
     throw new ApiError(400, 'publicId is required')
-  }
-  if (resourceType === 'hyperserve') {
-    res.status(410).json({ success: false, message: 'Media deletion is disabled to preserve existing assets' })
-    return
   }
   res.status(410).json({ success: false, message: 'Media deletion is disabled to preserve existing assets' })
 }))

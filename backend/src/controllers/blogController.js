@@ -5,17 +5,14 @@ import { failure } from '../utils/response.js'
 
 function validateSavedVideoAsset(asset) {
   if (!asset) return null
-  const isHyperserve = asset.storageProvider === 'hyperserve'
-  const isCloudinaryVideo = asset.storageProvider === 'cloudinary' && asset.resourceType === 'video'
   const videoCloudName = process.env.CLOUDINARY_VIDEO_CLOUD_NAME
-  const isLegacyCloudinary = typeof asset.secureUrl === 'string'
-    && asset.secureUrl.startsWith('https://res.cloudinary.com/')
+  const expectedPrefix = videoCloudName
+    ? `https://res.cloudinary.com/${videoCloudName}/video/upload/`
+    : 'https://res.cloudinary.com/'
+  const hasVideoCloudinaryUrl = typeof asset.secureUrl === 'string'
+    && asset.secureUrl.startsWith(expectedPrefix)
     && asset.secureUrl.includes('/video/upload/')
-  const isVideoCloudinaryUrl = typeof asset.secureUrl === 'string'
-    && asset.secureUrl.includes(`/video/upload/`)
-    && (!videoCloudName || asset.secureUrl.includes(`/res.cloudinary.com/${videoCloudName}/`))
-  // Accept both new format (resourceType + publicId) and legacy format
-  const hasValidResourceType = asset.resourceType === 'video' || !asset.resourceType
+  const hasValidResourceType = asset.resourceType === 'video'
   const hasValidUrl = typeof asset.secureUrl === 'string' && asset.secureUrl.startsWith('https://')
   const hasValidPublicId = typeof asset.publicId === 'string' && asset.publicId.length > 0
   
@@ -23,13 +20,13 @@ function validateSavedVideoAsset(asset) {
     !hasValidResourceType
     || !hasValidUrl
     || !hasValidPublicId
-    || (isHyperserve && (!asset.providerAssetId || asset.uploadStatus !== 'ready'))
-    || (isCloudinaryVideo && (!asset.publicId || !isVideoCloudinaryUrl))
+    || !hasVideoCloudinaryUrl
   ) {
     throw failure(422, 'Invalid video asset. Upload and verify the video again.')
   }
   return {
     ...asset,
+    storageProvider: 'cloudinary',
     resourceType: 'video',
   }
 }
@@ -58,33 +55,24 @@ function validateSavedMediaAssets(assets) {
   const seen = new Set()
   return assets.map((asset) => {
     const resourceType = asset?.resourceType
-    const isHyperserveVideo = resourceType === 'video'
-      && asset?.storageProvider === 'hyperserve'
-      && asset?.providerAssetId
-      && asset?.uploadStatus === 'ready'
     const isCloudinaryVideo = resourceType === 'video'
-      && asset?.storageProvider === 'cloudinary'
       && asset?.publicId
+      && typeof asset?.secureUrl === 'string'
+      && asset.secureUrl.startsWith(`https://res.cloudinary.com/${process.env.CLOUDINARY_VIDEO_CLOUD_NAME || ''}/video/upload/`)
     const isCloudinaryImage = resourceType === 'image'
       && typeof asset.secureUrl === 'string'
       && asset.secureUrl.startsWith('https://res.cloudinary.com/')
       && asset.secureUrl.includes('/image/upload/')
-    const isLegacyCloudinaryVideo = resourceType === 'video'
-      && typeof asset.secureUrl === 'string'
-      && asset.secureUrl.startsWith('https://res.cloudinary.com/')
-      && asset.secureUrl.includes('/video/upload/')
-    // More flexible validation - accept any valid Cloudinary URL or hyperserve asset
     const hasValidResourceType = ['image', 'video'].includes(resourceType)
     const hasValidUrl = typeof asset.secureUrl === 'string' && asset.secureUrl.startsWith('https://')
     const hasValidPublicId = typeof asset.publicId === 'string' && asset.publicId.length > 0
-    const isValidCloudinaryAsset = isCloudinaryImage || isLegacyCloudinaryVideo || isCloudinaryVideo
-    const isValidHyperserveAsset = isHyperserveVideo
+    const isValidCloudinaryAsset = isCloudinaryImage || isCloudinaryVideo
     
     if (
       !hasValidResourceType
       || !hasValidUrl
       || !hasValidPublicId
-      || (!isValidCloudinaryAsset && !isValidHyperserveAsset)
+      || !isValidCloudinaryAsset
       || seen.has(asset.secureUrl)
     ) {
       throw failure(422, 'Invalid media reference. Upload the file again.')

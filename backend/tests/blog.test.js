@@ -13,6 +13,7 @@ beforeAll(async () => {
 })
 
 const API = '/api'
+const VIDEO_CLOUD_NAME = process.env.CLOUDINARY_VIDEO_CLOUD_NAME || 'test-video-cloud'
 
 const makeFakeImage = (name = 'test.png') => {
   const svg = Buffer.from(
@@ -63,7 +64,7 @@ describe('Blog uploads and publishing', () => {
   it('should persist a Cloudinary-backed video record and metadata', async () => {
     const uploadSpy = jest.spyOn(cloudinary.uploader, 'upload_stream').mockImplementation((options, callback) => {
       const fakeResult = {
-        secure_url: 'https://res.cloudinary.com/demo/video/upload/v123/hok-interiors/blog-video.mp4',
+        secure_url: `https://res.cloudinary.com/${VIDEO_CLOUD_NAME}/video/upload/v123/hok-interiors/blog-video.mp4`,
         public_id: 'hok-interiors/blog-video',
         resource_type: 'video',
         format: 'mp4',
@@ -71,7 +72,7 @@ describe('Blog uploads and publishing', () => {
         height: 720,
         duration: 12.6,
         bytes: 900000,
-        eager: [{ secure_url: 'https://res.cloudinary.com/demo/video/upload/v123/hok-interiors/blog-video.mp4', format: 'mp4' }],
+        eager: [{ secure_url: `https://res.cloudinary.com/${VIDEO_CLOUD_NAME}/video/upload/v123/hok-interiors/blog-video.mp4`, format: 'mp4' }],
       }
       const stream = {
         end: (buffer) => callback(null, fakeResult),
@@ -113,7 +114,7 @@ describe('Blog uploads and publishing', () => {
         bytes: 15000,
       },
       {
-        secureUrl: 'https://res.cloudinary.com/demo/video/upload/v1/blogs/walkthrough.mp4',
+        secureUrl: `https://res.cloudinary.com/${VIDEO_CLOUD_NAME}/video/upload/v1/blogs/walkthrough.mp4`,
         publicId: 'blogs/walkthrough',
         resourceType: 'video',
         format: 'mp4',
@@ -143,7 +144,7 @@ describe('Blog uploads and publishing', () => {
     expect(createRes.body.data.mediaAssets).toEqual(initialMedia)
 
     const addedVideo = {
-      secureUrl: 'https://res.cloudinary.com/demo/video/upload/v1/blogs/second-room.mp4',
+      secureUrl: `https://res.cloudinary.com/${VIDEO_CLOUD_NAME}/video/upload/v1/blogs/second-room.mp4`,
       publicId: 'blogs/second-room',
       resourceType: 'video',
       format: 'mp4',
@@ -178,7 +179,7 @@ describe('Blog uploads and publishing', () => {
         bytes: 12000,
       })),
       ...Array.from({ length: 6 }, (_, index) => ({
-        secureUrl: `https://res.cloudinary.com/demo/video/upload/v1/blogs/bulk-video-${index}.mp4`,
+        secureUrl: `https://res.cloudinary.com/${VIDEO_CLOUD_NAME}/video/upload/v1/blogs/bulk-video-${index}.mp4`,
         publicId: `blogs/bulk-video-${index}`,
         resourceType: 'video',
         format: 'mp4',
@@ -241,7 +242,7 @@ describe('Blog uploads and publishing', () => {
 
     await expect(
       uploadFile(Buffer.from('large-data'), 'image/png', 'blogs', 'photo.png')
-    ).rejects.toMatchObject({ status: 408 })
+    ).rejects.toMatchObject({ status: 504 })
 
     process.env.NODE_ENV = originalEnv
     process.env.CLOUDINARY_CLOUD_NAME = originalCloudName

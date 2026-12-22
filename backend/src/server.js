@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from './config/supabase.js'
 import { getRedisClient, disconnectRedis } from './config/redis.js'
 import { env } from './config/env.js'
 import { initPush } from './services/pushService.js'
+import { isVideoCloudinaryConfigured } from './services/cloudinaryVideoService.js'
 import bcrypt from 'bcryptjs'
 import fs from 'fs'
 import path from 'path'
@@ -45,6 +46,9 @@ async function start() {
       log.info('Supabase configured. Uploads will use Supabase Storage.')
     } else {
       log.warn('No permanent object storage configured. Uploads will fail in production.')
+    }
+    if (!isVideoCloudinaryConfigured()) {
+      log.warn('Video Cloudinary is not configured. Blog video uploads will be unavailable.')
     }
   } catch (err) {
     log.error('Startup check failed: ' + (err?.message || err))

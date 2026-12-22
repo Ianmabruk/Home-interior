@@ -327,12 +327,11 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
 
   if (videoAsset?.secureUrl && videoAsset?.publicId) {
     createData.video = videoAsset.secureUrl
-    const storageProvider = videoAsset.storageProvider || (videoAsset.providerAssetId ? 'hyperserve' : 'cloudinary')
-    createData.videoStorageProvider = storageProvider
+    createData.videoStorageProvider = 'cloudinary'
     createData.videoPlaybackUrl = videoAsset.playbackUrl || videoAsset.secureUrl
     createData.videoThumbnailUrl = videoAsset.thumbnailUrl || null
     createData.videoUploadStatus = videoAsset.uploadStatus || 'ready'
-    createData.videoCloudinaryId = storageProvider === 'cloudinary' ? videoAsset.publicId : null
+    createData.videoCloudinaryId = videoAsset.publicId
     createData.videoAssetId = videoAsset.assetId || null
     createData.videoResourceType = videoAsset.resourceType || 'video'
     createData.videoCloudinaryType = videoAsset.type || 'upload'
@@ -371,8 +370,7 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
     try {
       const uploaded = await uploadVideo(videoFile.buffer, videoFile.mimetype, 'blogs', videoFile.originalname)
       createData.video = uploaded.url
-      const storageProvider = 'cloudinary'
-      createData.videoStorageProvider = storageProvider
+      createData.videoStorageProvider = 'cloudinary'
       createData.videoPlaybackUrl = uploaded.url
       createData.videoThumbnailUrl = null
       createData.videoUploadStatus = 'ready'
@@ -480,12 +478,11 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
 
   if (videoAsset?.secureUrl && videoAsset?.publicId) {
     updateData.video = videoAsset.secureUrl
-    const storageProvider = videoAsset.storageProvider || (videoAsset.providerAssetId ? 'hyperserve' : 'cloudinary')
-    updateData.videoStorageProvider = storageProvider
+    updateData.videoStorageProvider = 'cloudinary'
     updateData.videoPlaybackUrl = videoAsset.playbackUrl || videoAsset.secureUrl
     updateData.videoThumbnailUrl = videoAsset.thumbnailUrl || null
     updateData.videoUploadStatus = videoAsset.uploadStatus || 'ready'
-    updateData.videoCloudinaryId = storageProvider === 'cloudinary' ? videoAsset.publicId : null
+    updateData.videoCloudinaryId = videoAsset.publicId
     updateData.videoAssetId = videoAsset.assetId || null
     updateData.videoResourceType = videoAsset.resourceType || 'video'
     updateData.videoCloudinaryType = videoAsset.type || 'upload'
@@ -498,7 +495,11 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
     updateData.videoBytes = videoAsset.bytes ?? null
     updateData.videoOriginalBytes = videoAsset.originalBytes ?? null
     updateData.videoOriginalName = videoAsset.originalName || null
-    if (existing.video && existing.videoCloudinaryId !== videoAsset.publicId) {
+    if (
+      existing.video
+      && existing.videoCloudinaryId !== videoAsset.publicId
+      && /^https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\//.test(existing.video)
+    ) {
       pathsToDelete.push({
         publicId: existing.videoCloudinaryId || extractPublicId(existing.video),
         resourceType: existing.videoResourceType || 'video',
@@ -533,7 +534,7 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
     // Delete the existing video when a new video is uploaded. Prefer the
     // dedicated video_cloudinary_id so we remove the exact video resource
     // (resource_type: video) rather than treating it as an image.
-    if (existing.video) {
+    if (existing.video && /^https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\//.test(existing.video)) {
       if (existing.videoCloudinaryId) {
         pathsToDelete.push({
           publicId: existing.videoCloudinaryId,
@@ -551,8 +552,7 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
     try {
       const uploaded = await uploadVideo(videoFile.buffer, videoFile.mimetype, 'blogs', videoFile.originalname)
       updateData.video = uploaded.url
-      const storageProvider = 'cloudinary'
-      updateData.videoStorageProvider = storageProvider
+      updateData.videoStorageProvider = 'cloudinary'
       updateData.videoPlaybackUrl = uploaded.url
       updateData.videoThumbnailUrl = null
       updateData.videoUploadStatus = 'ready'
